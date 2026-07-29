@@ -1,0 +1,13 @@
+streamlit
+langchain
+langchain-core
+langchain-community
+langchain-google-genai
+langchain-huggingface
+langchain-text-splitters
+langchain-chroma
+pypdf
+sentence-transformers
+langgraph
+fpdf2
+mysql-connector-python
