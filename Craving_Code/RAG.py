@@ -89,14 +89,3 @@ chain = (
     | llm
     | output_cleaner
 )
-query = ""
-try:
-        response = chain.invoke(query)
-        print(response)
-except Exception as e:
-    if "429" in str(e):
-        print(str(e))
-        print("ERROR: Our AI engine token quota is temporarily exhausted.")
-    else:
-        print(str(e))
-        print(f"ERROR: Something went wrong: {type(e).__name__}")
