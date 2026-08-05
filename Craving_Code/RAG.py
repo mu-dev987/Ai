@@ -1,8 +1,10 @@
 # IMPORTING
 
 import os
+from pydantic import BaseModel
 
-import streamlit as st
+from dotenv import load_dotenv
+from fastapi import FastAPI
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_core.output_parsers import StrOutputParser
@@ -12,9 +14,27 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
+# API
+
+app = FastAPI()
+
+# RESPONSE MODELS
+
+class query(BaseModel):
+    text: str
+
+class ans(BaseModel):
+    text:str
+    status: str
+
+
+# LOAD SECRETS
+
+load_dotenv()
+
 # AI SETUP
 
-os.environ["GEMINI_API_KEY"] = st.secrets["MY_API_KEY"]
+os.environ["GEMINI_API_KEY"] = os.getenv("MY_API_KEY")
 llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash", temperature=0.7)
 
 # DOCUMENT CLEANERS
@@ -27,11 +47,8 @@ def format_docs(docs):
 
 # LOADING WIDGET
 
-@st.cache_resource(show_spinner=False)
 def initialize_retriever():
 
-    with st.spinner("Loading Menu Database and AI Assistant.......PLease Wait..."):
-        
         # LOADING DOCUMENT 
 
         BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -62,7 +79,7 @@ try:
     retriever = initialize_retriever()
 except Exception as e:
     print(str(e))
-    st.error(f"Failed to load PDF database: {e}")
+    print(f"Failed to load PDF database: {e}")
 
 # PROMPT ENGINEERING
 
@@ -89,3 +106,17 @@ chain = (
     | llm
     | output_cleaner
 )
+
+@app.post("/ask")
+def answer(query:str):
+     try:
+        response = chain.invoke(query)
+        return ans(
+            status = "success",
+            text = response
+        )
+     except Exception as e:
+        if "429" in str(e):
+            pass
+        else:
+            pass
