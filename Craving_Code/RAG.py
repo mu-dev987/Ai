@@ -1,20 +1,25 @@
 # IMPORTING
 
-import logging
+from operator import itemgetter
 import os
 from pydantic import BaseModel
+from typing import Optional
+import uuid
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader
+from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnablePassthrough
+from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from store import store
 
 # API
 
@@ -31,24 +36,12 @@ app.add_middleware(
 
 class query(BaseModel):
     text: str
+    id: Optional[str] = None
 
 class ans(BaseModel):
     status_code: int
-    status: str | None = None
     text:str
-
-# LOGGING CONFIG
-
-# logging.basicConfig(
-#     level=logging.INFO,
-#     format="%(asctime)s [%(levelname)s] %(message)s",
-#     handlers=[logging.StreamHandler(),logging.FileHandler("rag.log")]
-# )
-
-# logger = logging.getLogger("RAG")
-
-# logging.getLogger("httpx").setLevel(logging.WARNING)
-# logging.getLogger("huggingface_hub").setLevel(logging.WARNING)
+    id: Optional[str] = None  #
 
 # LOAD SECRETS
 
@@ -75,34 +68,25 @@ def initialize_retriever():
 
         BASE_DIR = os.path.dirname(os.path.abspath(__file__))
         PDF_path = os.path.join(BASE_DIR, "CRAVING_CRUST.pdf")
-        PERSIST_DIR = os.path.join(BASE_DIR, "chroma_db")
         loader = PyPDFLoader(PDF_path)
         pages = loader.load()
 
-        # VECTOR_DB
+ 
+        # CHUNKING
 
-        if os.path.exists(PERSIST_DIR) and os.listdir(PERSIST_DIR):
-            vector_db = Chroma(
-                persist_directory=PERSIST_DIR, 
-                embedding_function=embeddings
-            )
+        splitter = RecursiveCharacterTextSplitter(
+            chunk_size=3000, chunk_overlap=400, separators=["\n\n", "\n", " ", ""]
+        )
+        chunks = splitter.split_documents(pages)
 
-        else: 
-            # CHUNKING
+        # EMBEDDING
 
-            splitter = RecursiveCharacterTextSplitter(
-                chunk_size=3000, chunk_overlap=400, separators=["\n\n", "\n", " ", ""]
-            )
-            chunks = splitter.split_documents(pages)
-
-            # EMBEDDING
-
-            embeddings = HuggingFaceEmbeddings(
-                model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-            )
-            vector_db = Chroma.from_documents(documents=chunks, embedding=embeddings)
-            retriever = vector_db.as_retriever(search_type="mmr", search_kwargs={"k": 5, "fetch_k": 15})
-            return retriever
+        embeddings = HuggingFaceEmbeddings(
+            model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+        )
+        vector_db = Chroma.from_documents(documents=chunks, embedding=embeddings)
+        retriever = vector_db.as_retriever(search_type="mmr", search_kwargs={"k": 5, "fetch_k": 15})
+        return retriever
 
 
 # DATABASE INITIALIZING
@@ -133,25 +117,47 @@ prompt = ChatPromptTemplate.from_messages([("system", system_prompt), ("human", 
 
 # CHAINING
 
-chain = (
-    {"context": retriever | format_docs, "question": RunnablePassthrough()}
+
+def session(session_id: str):
+    if session_id not in store:
+        store[session_id] = InMemoryChatMessageHistory()
+    return store[session_id]
+
+base_chain = (
+    {
+        "context": itemgetter("question") | retriever | format_docs,
+        "question": itemgetter("question"),
+    }
     | prompt
     | llm
     | output_cleaner
 )
 
+chain = RunnableWithMessageHistory(
+    base_chain,
+    get_session_history=session,
+    inputs_messages_key="question",
+    history_messages_key="chat_history",
+)
+
+
 # API POST REQUEST
 
 def answer(q):
     try:
-        response = chain.invoke(q.text)
-        with open("rag.log", "w") as file:
+        session_id = q.id or str(uuid.uuid4())
+        response = chain.invoke(
+        {"question": q.text},
+        config={"configurable": {"session_id": session_id}}
+        )
+        with open("rag.log", "a") as file:
             file.write("Question: " + str(q.text) + "\n")
-        with open("rag.log", "w") as file:
-            file.write("Answer: " +str(response.text) + "\n")
+        with open("rag.log", "a") as file:
+            file.write("Answer: " +str(response) + "\n")
         return ans(
             status_code = 200,
-            text = response
+            text = response,
+            id = session_id
         )
         
     except Exception as e:
@@ -161,6 +167,7 @@ def answer(q):
                 text = "RESOURCE EXHAUSTED"
             )
         else:
+            print(e)
             return ans(
                 status_code = 422,
                 text = "TECHNICAL ISSUE"
