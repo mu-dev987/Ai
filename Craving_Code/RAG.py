@@ -1,10 +1,14 @@
 # IMPORTING
 
-from operator import itemgetter
+
 import os
+import uuid
+from datetime import datetime
+from operator import itemgetter
 from pydantic import BaseModel
 from typing import Optional
-import uuid
+from zoneinfo import ZoneInfo
+
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -19,6 +23,7 @@ from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from mysql.connector import pooling
 from store import store
 
 # API
@@ -49,8 +54,21 @@ load_dotenv()
 
 # AI SETUP
 
-os.environ["GEMINI_API_KEY"] = os.getenv("MY_API_KEY")
+os.environ["GEMINI_API_KEY"] = os.getenv("YOUR_API_KEY")
 llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash", temperature=0.7)
+
+
+# CONNECTION POOL
+
+conn_pool = pooling.MySQLConnectionPool(
+    pool_name="craving_pool",
+    pool_size=8,                  
+    pool_reset_session=True,      
+    host=os.getenv("DB_HOST"),
+    password=os.getenv("DB_PASSWORD"),
+    user=os.getenv("DB_USER"),
+    database=os.getenv("DATABASE2") 
+)
 
 # DOCUMENT CLEANERS
 
@@ -110,6 +128,7 @@ If you cannot find the answer in the documents, tell that to the customer direct
 Only accept questions in english/latin script.
 If the user asks for the whole menu, dont output it all just give them a brief overview of it.
 If they are in this script but another language like roman urdu or hindi (e.g kese ho app , is cheez ki kya qeemat hai) , accept and answer in the same style.
+You cannot place orders, tell the customer to use the order button but only when the custome explicitly states they want to order otherwise dont mention it.
 BEHAVE INTELLIGENTLY
 context: {context}
 """
@@ -158,9 +177,24 @@ def answer(q):
         {"question": q.text},
         config={"configurable": {"session_id": session_id}}
         )
-        with open("rag.log", "a") as file:
-            file.write("Question: " + str(q.text) + "\n")
-            file.write("Answer: " +str(response) + "\n")
+
+        try:
+            conn = conn_pool.get_connection()
+            cursor = conn.cursor()
+            cursor.execute("INSERT INTO question_answers (question, answer) VALUES (%s,%s)",(q.text,str(response)))
+            conn.commit()
+        except Exception as e:
+            print(e)
+            pk_now = datetime.now(ZoneInfo("Asia/Karachi"))
+            date = pk_now.strftime("%Y/%m/%d")
+            time = pk_now.strftime("%H:%M:%S")
+            with open("rag.log", "a") as file:
+                file.write("ERROR: " + str(e) + "DATETIME" + date + time + "\n")
+            conn.rollback()
+        finally:
+            cursor.close()
+            conn.close()
+
         return ans(
             status_code = 200,
             text = response,
