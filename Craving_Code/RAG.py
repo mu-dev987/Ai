@@ -7,13 +7,13 @@ from typing import Optional
 import uuid
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.runnables import RunnablePassthrough
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -113,7 +113,11 @@ If they are in this script but another language like roman urdu or hindi (e.g ke
 BEHAVE INTELLIGENTLY
 context: {context}
 """
-prompt = ChatPromptTemplate.from_messages([("system", system_prompt), ("human", "{question}")])
+prompt = ChatPromptTemplate.from_messages([
+    ("system", system_prompt),
+    MessagesPlaceholder("history"),
+    ("human", "{question}"),
+])
 
 # CHAINING
 
@@ -121,12 +125,16 @@ prompt = ChatPromptTemplate.from_messages([("system", system_prompt), ("human", 
 def session(session_id: str):
     if session_id not in store:
         store[session_id] = InMemoryChatMessageHistory()
+    history = store[session_id]
+    if len(history.messages) > 12: 
+        history.messages = history.messages[-12:]
     return store[session_id]
 
 base_chain = (
     {
         "context": itemgetter("question") | retriever | format_docs,
         "question": itemgetter("question"),
+        "history": itemgetter("history"),
     }
     | prompt
     | llm
@@ -136,8 +144,8 @@ base_chain = (
 chain = RunnableWithMessageHistory(
     base_chain,
     get_session_history=session,
-    inputs_messages_key="question",
-    history_messages_key="chat_history",
+    input_messages_key="question",
+    history_messages_key="history",
 )
 
 
@@ -152,7 +160,6 @@ def answer(q):
         )
         with open("rag.log", "a") as file:
             file.write("Question: " + str(q.text) + "\n")
-        with open("rag.log", "a") as file:
             file.write("Answer: " +str(response) + "\n")
         return ans(
             status_code = 200,
@@ -162,18 +169,17 @@ def answer(q):
         
     except Exception as e:
         if "429" in str(e):
-            return ans(
-                status_code = 429,
-                text = "RESOURCE EXHAUSTED"
-            )
-        else:
-            print(e)
-            return ans(
-                status_code = 422,
-                text = "TECHNICAL ISSUE"
-            )
+            raise HTTPException(status_code=429, detail="RESOURCE EXHAUSTED")
+        print(e)
+        raise HTTPException(status_code=422, detail="TECHNICAL ISSUE")
     
 
 @app.post("/ask",response_model=ans)
 def answer_post(query:query):
      return answer(query)
+
+# GET REQUEST
+
+@app.get("/debug/store")
+def debug_store():
+    return {sid: len(hist.messages) for sid, hist in store.items()}
