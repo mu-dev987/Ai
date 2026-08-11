@@ -199,10 +199,19 @@ def answer(q):
             time = pk_now.strftime("%H:%M:%S")
             with open("rag.log", "a") as file:
                 file.write("ERROR: " + str(e) + "DATETIME" + date + time + "\n")
-            conn.rollback()
+            try:
+                conn.rollback()
+            except Exception:
+                pass
         finally:
-            cursor.close()
-            conn.close()
+                try:
+                    cursor.close()
+                except Exception:
+                    pass
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
         return ans(status_code=200, text=response, id=session_id)
 

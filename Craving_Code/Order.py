@@ -1,17 +1,19 @@
 # IMPORTING DEPENDENCIES
 
-from datetime import datetime
 import json
 import os
 import random
-from typing import Dict, List
+from datetime import datetime
+from typing import Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fpdf import FPDF
 from mysql.connector import pooling
+from pydantic import BaseModel
 
 # API
 
@@ -42,13 +44,34 @@ conn_pool = pooling.MySQLConnectionPool(
 
 # CLASSES
 
+
+class orderInfo(BaseModel):
+    name: str
+    order: str
+    payment: str
+    items: List[Dict]
+    address: Optional[str] = None
+
+
+class orderResult(BaseModel):
+    text: str
+    bill_no: Optional[str] = None
+    filename: Optional[str] = None
+
+
+class response(BaseModel):
+    status_code: int
+    info: orderResult
+    filename: Optional[str] = None
+
+
 class ThermalReceipt(FPDF):
 
     def __init__(self):
 
         # 80mm width is the standard size for thermal receipt rolls
 
-        super().__init__(orientation='P', unit='mm', format=(80, 180))
+        super().__init__(orientation="P", unit="mm", format=(80, 180))
         self.set_margins(5, 5, 5)
         self.set_auto_page_break(auto=True, margin=5)
 
@@ -59,19 +82,25 @@ class ThermalReceipt(FPDF):
         # Replicating the exact receipt divider style from the image
 
         self.cell(
-            0, 3, "--------------------------------------------------------", ln=True, align="C"
+            0,
+            3,
+            "--------------------------------------------------------",
+            ln=True,
+            align="C",
         )
         self.ln(1)
 
+
 # RECIEPT FUNCTION
 
+
 def reciept(
-           bill_no: int,
-           customer_name: str,
-           order_type: str,
-           payment_method: str,
-           items_list: List[Dict],
-           delivery_address: str = "N/A",
+    bill_no: int,
+    customer_name: str,
+    order_type: str,
+    payment_method: str,
+    items_list: List[Dict],
+    delivery_address: str = "N/A",
 ):
 
     # REST. INFO HARDCODING
@@ -177,25 +206,25 @@ def reciept(
 
     dict = {
         "order_items": order_items,
-        "total_amount":total_amount,
-        "date_of_order":date_of_order,
-        "time_of_order":time_of_order,
-        "pdf_path":pdf_path
+        "total_amount": total_amount,
+        "date_of_order": date_of_order,
+        "time_of_order": time_of_order,
+        "filename": unique_filename,
     }
 
     return dict
 
+
 # ORDER FUNCTION
 
+
 def order(
-           customer_name: str,
-           order_type: str,
-           payment_method: str,
-           items_list: List[Dict],
-           delivery_address: str = "N/A",
+    customer_name: str,
+    order_type: str,
+    payment_method: str,
+    items_list: List[Dict],
+    delivery_address: str = "N/A",
 ):
-
-
 
     # UNIQUE BILL NO.
 
@@ -206,20 +235,23 @@ def order(
         cursor.execute("SELECT bill_no FROM orders")
         rows = cursor.fetchall()
         column_as_list = [row[0] for row in rows]
-    except Exception as e:  
+    except Exception as e:
         try:
             cursor.close()
-        except Exception: 
+        except Exception:
             pass
         try:
             conn.close()
         except Exception:
             pass
         print(str(e))
-        return "something went wrong at getting bill no. PLEASE try again shortly"  
+        dict = {
+            "text": "something went wrong at getting bill no. PLEASE try again shortly"
+        }
+        return dict
 
     # PUTTING BILL NO IN DATABASE
-    
+
     try:
         while not unique_bill_no:
             bill_no = f"{random.randint(0, 999999):06d}"
@@ -244,23 +276,33 @@ def order(
         except Exception:
             pass
         print(str(e))
-        return "something went wrong at bill generation. PLEASE try again shortly"
+        dict = {
+            "text": "something went wrong at bill generation. PLEASE try again shortly"
+        }
+        return dict
 
     # RECIEPT GENERATION
-    
-    dict = reciept(
-        bill_no,
-        customer_name,
-        order_type,
-        payment_method,
-        items_list,
-        delivery_address
-    )
 
-    order_items = dict.get("order_items")
-    total_amount = dict.get("total_amount")
-    date_of_order = dict.get("date_of_order")
-    time_of_order = dict.get("time_of_order")
+    try:
+        rec_dict = reciept(
+            bill_no,
+            customer_name,
+            order_type,
+            payment_method,
+            items_list,
+            delivery_address,
+        )
+    except Exception as e:
+        dict = {
+            "text": "Something went wrong at PDF generation. Contact the restaurant for manual order"
+        }
+        return dict
+
+    order_items = rec_dict.get("order_items")
+    total_amount = rec_dict.get("total_amount")
+    date_of_order = rec_dict.get("date_of_order")
+    time_of_order = rec_dict.get("time_of_order")
+    filename = rec_dict.get("filename")
 
     # UPDATE DATABASE
 
@@ -287,14 +329,18 @@ def order(
         except Exception:
             pass
         try:
-           cursor.close()
+            cursor.close()
         except Exception:
             pass
         try:
             conn.close()
         except Exception:
             pass
-        return f"Order {bill_no} reserved, but saving details failed. Please contact the restaurant with this bill number."
+        dict = {
+            "text": "Order reserved, but saving details failed. Please contact the restaurant with this bill number.",
+            "bill_no": bill_no,
+        }
+        return dict
 
     # RETURN SUCCESS
 
@@ -307,18 +353,56 @@ def order(
     except Exception:
         pass
 
-    return f"your order {bill_no} has been placed successfully"
+    dict = {
+        "text": f"your order {bill_no} has been placed successfully",
+        "nill_no": bill_no,
+        "filename": filename,
+    }
+    return dict
 
-items: List[Dict] = [
-    {"name": "Lazania Pizza", "qty": 2, "price": 1450},
-    {"name": "zinger burger", "qty": 1, "price": 450},
-    {"name": "Next Cola 1.5L", "qty": 2, "price": 220},
-]
 
-order(
-    "mamun",
-    "delivery",
-    "cash",
-    items,
-    "Model Town"
-)
+# API POST REQUEST
+
+
+@app.post("/order", response_model=response, status_code=status.HTTP_201_CREATED)
+def user_order(input: orderInfo):
+    try:
+        info = order(input.name, input.order, input.payment, input.items, input.address)
+        filename = info.get("filename")
+        return response(status_code=200, info=info, filename=filename)
+    except Exception as e:
+        print(e)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An error occurred while processing your order.",
+        )
+
+
+# SENDING THE RECIEPT
+
+
+@app.get("/order/download_reciept/{filename}")
+def download_reciept(filename: str):
+    safe_filename = os.path.basename(filename)
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    pdf_path = os.path.join(BASE_DIR, "reciepts", safe_filename)
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=404, detail="Receipt not found")
+    return FileResponse(path=pdf_path, media_type="application/pdf", filename=filename)
+
+
+# DELETING A DOWNLOAADED RECIEPT FROM THE SERVER
+
+
+@app.delete("/order/downloaded")
+def remove_downloaded_reciept(filename: str):
+    try:
+        safe_filename = os.path.basename(filename)
+        BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+        pdf_path = os.path.join(BASE_DIR, "reciepts", safe_filename)
+        os.remove(pdf_path)
+        print("File deleted successfully.")
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Receipt not found")
+    except OSError as e:
+        raise HTTPException(status_code=422, detail="Technical Issue")
