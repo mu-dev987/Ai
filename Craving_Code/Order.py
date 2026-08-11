@@ -94,7 +94,7 @@ class ThermalReceipt(FPDF):
 # RECIEPT FUNCTION
 
 
-def reciept(
+def receipt(
     bill_no: int,
     customer_name: str,
     order_type: str,
@@ -204,7 +204,7 @@ def reciept(
 
     pdf.output(pdf_path)
 
-    dict = {
+    receipt_dict = {
         "order_items": order_items,
         "total_amount": total_amount,
         "date_of_order": date_of_order,
@@ -212,7 +212,7 @@ def reciept(
         "filename": unique_filename,
     }
 
-    return dict
+    return receipt_dict
 
 
 # ORDER FUNCTION
@@ -245,10 +245,10 @@ def order(
         except Exception:
             pass
         print(str(e))
-        dict = {
+        order_dict = {
             "text": "something went wrong at getting bill no. PLEASE try again shortly"
         }
-        return dict
+        return order_dict
 
     # PUTTING BILL NO IN DATABASE
 
@@ -276,15 +276,15 @@ def order(
         except Exception:
             pass
         print(str(e))
-        dict = {
+        order_dict = {
             "text": "something went wrong at bill generation. PLEASE try again shortly"
         }
-        return dict
+        return order_dict
 
     # RECIEPT GENERATION
 
     try:
-        rec_dict = reciept(
+        receipt_dict = receipt(
             bill_no,
             customer_name,
             order_type,
@@ -293,16 +293,16 @@ def order(
             delivery_address,
         )
     except Exception as e:
-        dict = {
+        order_dict = {
             "text": "Something went wrong at PDF generation. Contact the restaurant for manual order"
         }
-        return dict
+        return order_dict
 
-    order_items = rec_dict.get("order_items")
-    total_amount = rec_dict.get("total_amount")
-    date_of_order = rec_dict.get("date_of_order")
-    time_of_order = rec_dict.get("time_of_order")
-    filename = rec_dict.get("filename")
+    order_items = receipt_dict.get("order_items")
+    total_amount = receipt_dict.get("total_amount")
+    date_of_order = receipt_dict.get("date_of_order")
+    time_of_order = receipt_dict.get("time_of_order")
+    filename = receipt_dict.get("filename")
 
     # UPDATE DATABASE
 
@@ -328,6 +328,12 @@ def order(
             conn.rollback()
         except Exception:
             pass
+        order_dict = {
+            "text": "Order reserved, but saving details failed. Please contact the restaurant with this bill number.",
+            "bill_no": bill_no,
+        }
+        return order_dict
+    finally:
         try:
             cursor.close()
         except Exception:
@@ -336,29 +342,15 @@ def order(
             conn.close()
         except Exception:
             pass
-        dict = {
-            "text": "Order reserved, but saving details failed. Please contact the restaurant with this bill number.",
-            "bill_no": bill_no,
-        }
-        return dict
 
     # RETURN SUCCESS
 
-    try:
-        cursor.close()
-    except Exception:
-        pass
-    try:
-        conn.close()
-    except Exception:
-        pass
-
-    dict = {
+    order_dict = {
         "text": f"your order {bill_no} has been placed successfully",
-        "nill_no": bill_no,
+        "bill_no": bill_no,
         "filename": filename,
     }
-    return dict
+    return order_dict
 
 
 # API POST REQUEST
@@ -383,12 +375,17 @@ def user_order(input: orderInfo):
 
 @app.get("/order/download_reciept/{filename}")
 def download_reciept(filename: str):
-    safe_filename = os.path.basename(filename)
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    pdf_path = os.path.join(BASE_DIR, "reciepts", safe_filename)
-    if not os.path.exists(pdf_path):
+    try:
+        safe_filename = os.path.basename(filename)
+        BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+        pdf_path = os.path.join(BASE_DIR, "reciepts", safe_filename)
+        return FileResponse(
+            path=pdf_path, media_type="application/pdf", filename=filename
+        )
+    except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Receipt not found")
-    return FileResponse(path=pdf_path, media_type="application/pdf", filename=filename)
+    except OSError:
+        raise HTTPException(status_code=422, detail="Technical Issue")
 
 
 # DELETING A DOWNLOAADED RECIEPT FROM THE SERVER

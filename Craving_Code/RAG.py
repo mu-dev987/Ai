@@ -46,7 +46,7 @@ class query(BaseModel):
 class ans(BaseModel):
     status_code: int
     text: str
-    id: Optional[str] = None  #
+    id: Optional[str] = None  
 
 
 # LOAD SECRETS
@@ -78,6 +78,7 @@ output_cleaner = StrOutputParser()
 
 def format_docs(docs):
     return "\n\n---\n\n".join(doc.page_content for doc in docs)
+
 
 # RETRIEVAL
 
@@ -204,14 +205,14 @@ def answer(q):
             except Exception:
                 pass
         finally:
-                try:
-                    cursor.close()
-                except Exception:
-                    pass
-                try:
-                    conn.close()
-                except Exception:
-                    pass
+            try:
+                cursor.close()
+            except Exception:
+                pass
+            try:
+                conn.close()
+            except Exception:
+                pass
 
         return ans(status_code=200, text=response, id=session_id)
 
@@ -228,6 +229,7 @@ def answer_post(query: query):
 
 
 # GET REQUEST
+
 
 @app.get("/debug/store")
 def debug_store():
