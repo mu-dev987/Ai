@@ -1,5 +1,4 @@
-# IMPORTING
-
+# IMPORTING DEPENDENCIES
 
 import os
 import uuid
@@ -63,8 +62,8 @@ llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash", temperature=0.7)
 # CONNECTION POOL
 
 conn_pool = pooling.MySQLConnectionPool(
-    pool_name="craving_pool",
-    pool_size=8,
+    pool_name="rag_pool",
+    pool_size=20,
     pool_reset_session=True,
     host=os.getenv("DB_HOST"),
     password=os.getenv("DB_PASSWORD"),
