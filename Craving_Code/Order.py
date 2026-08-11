@@ -398,7 +398,8 @@ def remove_downloaded_reciept(filename: str):
         BASE_DIR = os.path.dirname(os.path.abspath(__file__))
         pdf_path = os.path.join(BASE_DIR, "reciepts", safe_filename)
         os.remove(pdf_path)
-        print("File deleted successfully.")
+        msg = "File deleted successfully."
+        return msg
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Receipt not found")
     except OSError as e:
