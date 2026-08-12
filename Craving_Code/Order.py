@@ -378,7 +378,7 @@ def download_reciept(filename: str):
     try:
         safe_filename = os.path.basename(filename)
         BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-        pdf_path = os.path.join(BASE_DIR, "reciepts", safe_filename)
+        pdf_path = os.path.join(BASE_DIR, "receipts", safe_filename)
         return FileResponse(
             path=pdf_path, media_type="application/pdf", filename=filename
         )
@@ -396,7 +396,7 @@ def remove_downloaded_reciept(filename: str):
     try:
         safe_filename = os.path.basename(filename)
         BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-        pdf_path = os.path.join(BASE_DIR, "reciepts", safe_filename)
+        pdf_path = os.path.join(BASE_DIR, "receipts", safe_filename)
         os.remove(pdf_path)
         msg = "File deleted successfully."
         return msg
