@@ -200,7 +200,7 @@ def receipt(
     # OUTPUT FILE
 
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    pdf_path = os.path.join(BASE_DIR, "reciepts", unique_filename)
+    pdf_path = os.path.join(BASE_DIR, "receipts", unique_filename)
 
     pdf.output(pdf_path)
 
@@ -246,7 +246,7 @@ def order(
             pass
         print(str(e))
         order_dict = {
-            "text": "something went wrong at getting bill no. PLEASE try again shortly"
+            "text": "something went wrong at getting orders db. PLEASE try again shortly"
         }
         return order_dict
 
@@ -277,7 +277,7 @@ def order(
             pass
         print(str(e))
         order_dict = {
-            "text": "something went wrong at bill generation. PLEASE try again shortly"
+            "text": "something went wrong at bill_no generation. PLEASE try again shortly"
         }
         return order_dict
 
