@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fpdf import FPDF
+from mysql.connector.errors import IntegrityError
 from mysql.connector import pooling
 from pydantic import BaseModel
 
@@ -226,15 +227,10 @@ def order(
     delivery_address: str = "N/A",
 ):
 
-    # UNIQUE BILL NO.
 
-    unique_bill_no = False
     try:
         conn = conn_pool.get_connection()
         cursor = conn.cursor()
-        cursor.execute("SELECT bill_no FROM orders")
-        rows = cursor.fetchall()
-        column_as_list = [row[0] for row in rows]
     except Exception as e:
         try:
             cursor.close()
@@ -252,34 +248,38 @@ def order(
 
     # PUTTING BILL NO IN DATABASE
 
-    try:
-        while not unique_bill_no:
-            bill_no = f"{random.randint(0, 999999):06d}"
-            if bill_no in column_as_list:
-                continue
-            else:
-                cursor.execute("INSERT INTO orders (bill_no) VALUES (%s)", (bill_no,))
-                conn.commit()
-                break
+    unique_bill_no = False
 
-    except Exception as e:
+    while unique_bill_no == False:
         try:
-            conn.rollback()
-        except Exception:
-            pass
-        try:
-            cursor.close()
-        except Exception:
-            pass
-        try:
-            conn.close()
-        except Exception:
-            pass
-        print(str(e))
-        order_dict = {
-            "text": "something went wrong at bill_no generation. PLEASE try again shortly"
-        }
-        return order_dict
+            bill_no = f"{random.randint(0, 999999):06d}"
+            cursor.execute("INSERT INTO orders (bill_no) VALUES (%s)", (bill_no,))
+            conn.commit()
+            break
+        except IntegrityError:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            continue
+        except Exception as e:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            try:
+                cursor.close()
+            except Exception:
+                pass
+            try:
+                conn.close()
+            except Exception:
+                pass
+            print(str(e))
+            order_dict = {
+                "text": "something went wrong at bill_no generation. PLEASE try again shortly"
+            }
+            return order_dict
 
     # RECIEPT GENERATION
 
@@ -403,4 +403,7 @@ def remove_downloaded_reciept(filename: str):
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Receipt not found")
     except OSError as e:
-        raise HTTPException(status_code=422, detail="Technical Issue")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An error occurred while processing your request.",
+        )
