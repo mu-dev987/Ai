@@ -385,7 +385,14 @@ def download_reciept(filename: str):
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Receipt not found")
     except OSError:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An error occurred while processing your request.",
+        )
+    except Exception as e:
+        print(e)
         raise HTTPException(status_code=422, detail="Technical Issue")
+    
 
 
 # DELETING A DOWNLOAADED RECIEPT FROM THE SERVER
@@ -402,8 +409,11 @@ def remove_downloaded_reciept(filename: str):
         return msg
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Receipt not found")
-    except OSError as e:
+    except OSError:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An error occurred while processing your request.",
         )
+    except Exception as e:
+        print(e)
+        raise HTTPException(status_code=422, detail="Technical Issue")
