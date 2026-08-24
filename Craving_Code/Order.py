@@ -373,7 +373,7 @@ def user_order(input: orderInfo):
 # SENDING THE RECIEPT
 
 
-@app.get("/order/download_reciept/{filename}")
+@app.get("/order/download_reciept")
 def download_reciept(filename: str):
     try:
         safe_filename = os.path.basename(filename)

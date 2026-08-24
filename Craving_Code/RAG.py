@@ -198,7 +198,7 @@ def answer(q):
             pk_now = datetime.now(ZoneInfo("Asia/Karachi"))
             date = pk_now.strftime("%Y/%m/%d")
             time = pk_now.strftime("%H:%M:%S")
-            with open("rag.log", "a") as file:
+            with open("query-db-errors.log", "a") as file:
                 file.write("ERROR: " + str(e) + "DATETIME" + date + time + "\n")
             try:
                 conn.rollback()
