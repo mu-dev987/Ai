@@ -66,7 +66,7 @@ class response(BaseModel):
     filename: Optional[str] = None
 
 
-class ThermalReceipt(FPDF):
+class ThermalReceipt(FPDF): # AI written
 
     def __init__(self):
 
@@ -122,7 +122,7 @@ def receipt(
     total_amount = subtotal + delivery_fee
     unique_filename = f"receipt_{bill_no}.pdf"
 
-    # PDF LOGIC
+    # PDF JUNK LOGIC (AI WRITTEN)
 
     pdf = ThermalReceipt()
     pdf.add_page()
