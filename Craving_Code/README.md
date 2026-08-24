@@ -1,1 +1,2 @@
-the core code is the Craving.py file in which the final code with refernces to RAG.py,Agent.py exists & deploys the AI agent.
+The core code for the backend services is the RAG.py and Order.py.
+The files can be called in frontend.
