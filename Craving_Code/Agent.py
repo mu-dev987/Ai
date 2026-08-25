@@ -1,22 +1,22 @@
 # IMPORTING
 
-import json
 import os
 import random
 from datetime import datetime
 from typing import Dict, List
 from zoneinfo import ZoneInfo
 
+from pymongo import MongoClient
+from pymongo.errors import DuplicateKeyError
 import streamlit as st
 from fpdf import FPDF
 from langchain.agents import create_agent
 from langchain.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
-from mysql.connector import pooling
+
 from RAG import chain
 
 # PDF CLASS
-
 
 class ThermalReceipt(FPDF):
 
@@ -24,7 +24,7 @@ class ThermalReceipt(FPDF):
 
         # 80mm width is the standard size for thermal receipt rolls
 
-        super().__init__(orientation='P', unit='mm', format=(80, 180))
+        super().__init__(orientation="P", unit="mm", format=(80, 180))
         self.set_margins(5, 5, 5)
         self.set_auto_page_break(auto=True, margin=5)
 
@@ -35,7 +35,11 @@ class ThermalReceipt(FPDF):
         # Replicating the exact receipt divider style from the image
 
         self.cell(
-            0, 3, "--------------------------------------------------------", ln=True, align="C"
+            0,
+            3,
+            "--------------------------------------------------------",
+            ln=True,
+            align="C",
         )
         self.ln(1)
 
@@ -44,25 +48,16 @@ class ThermalReceipt(FPDF):
 
 os.environ["GEMINI_API_KEY"] = st.secrets["YOUR_API_KEY"]
 
-# CONNECTION POOL
+# MONGO DB
 
-db = {
-    "host": st.secrets["HOST"],
-    "user": st.secrets["USER"],
-    "password": st.secrets["PASSWORD"],
-    "database": st.secrets["DATABASE"] 
-}
-
-conn_pool = pooling.MySQLConnectionPool(
-    pool_name="craving_pool",
-    pool_size=8,                  
-    pool_reset_session=True,      
-    **db
+client = MongoClient(
+    st.secrets["MONGO_URI"], maxIdleTimeMS=10000, waitQueueTimeoutMS=5000
 )
 
+DB = client[st.secrets["MONGO_DB"]]
+collection = DB["Orders"]
 
 # CHATBOT TOOL
-
 
 @tool
 def menu_assistant(query: str) -> str:
@@ -116,7 +111,6 @@ def order(
     UPDATE the database using the order values.
     """
 
-
     # RESTAURANT INFO HARDCODING
 
     restaurant_name = "CRAVING CRUST"
@@ -124,56 +118,21 @@ def order(
     contact_number = "0326-446414"
     website_name = "cravingcrust.streamlit.app"
 
-    # DATABASE HANDLING
-
-    try:
-        conn = conn_pool.get_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT bill_no FROM orders")
-        rows = cursor.fetchall()
-        column_as_list = [row[0] for row in rows]
-    except Exception as e:  
-        try:
-            cursor.close()
-        except Exception: 
-            pass
-        try:
-            conn.close()
-        except Exception:
-            pass
-        print(str(e))
-        return f"failed to load order database {e}"
-
     # BILL NO. GENERATION
-    
-    unique_bill_no = False
-    try:
-        while not unique_bill_no:
+
+    while True:
+        try:
             bill_no = f"{random.randint(0, 999999):06d}"
-            if bill_no in column_as_list:
-                continue
-            else:
-                cursor.execute("INSERT INTO orders (bill_no) VALUES (%s)", (bill_no,))
-                conn.commit()
-                break
+            collection.insert_one({"bill_no": bill_no})
+            break
+        except DuplicateKeyError:
+            continue
+        except Exception as e:
+            return f"something went wrong at bill generation {e}"
 
-        unique_filename = f"receipt_{bill_no}.pdf"
-    except Exception as e:
-        try:
-            conn.rollback()
-        except Exception:
-            pass
-        try:
-            cursor.close()
-        except Exception:
-            pass
-        try:
-            conn.close()
-        except Exception:
-            pass
-        print(str(e))
-        return f"something went wrong at bill generation {e}"
+    unique_filename = f"receipt_{bill_no}.pdf"
 
+    
     # USER, EXTRA INFO DYNAMIC CODING
 
     pk_now = datetime.now(ZoneInfo("Asia/Karachi"))
@@ -266,48 +225,27 @@ def order(
 
     # UPDATE DATABASE
 
-    items_json = json.dumps(order_items)
     try:
-        cursor.execute(
-            "UPDATE orders SET name=%s, items=%s, amount=%s, order_date=%s, order_time=%s, type_of_order=%s, payment_method=%s WHERE bill_no=%s",
-            (
-                customer_name,
-                items_json,
-                total_amount,
-                date_of_order,
-                time_of_order,
-                order_type,
-                payment_method,
-                bill_no,
-            ),
+        collection.update_one(
+            {"bill_no": bill_no},
+            {
+                "$set": {
+                    "name": customer_name,
+                    "items": items_list,
+                    "amount": total_amount,
+                    "order_date": date_of_order,
+                    "order_time": time_of_order,
+                    "type_of_order": order_type,
+                    "payment_method": payment_method,
+                    "delivery_address": delivery_address,
+                }
+            },
         )
-        conn.commit()
     except Exception as e:
         print(str(e))
-        try:
-            conn.rollback()
-        except Exception:
-            pass
-        try:
-           cursor.close()
-        except Exception:
-            pass
-        try:
-            conn.close()
-        except Exception:
-            pass
         return f"Order {bill_no} reserved, but saving details failed: {e}. Please contact the restaurant with this bill number."
 
     # RETURN SUCCESS
-
-    try:
-        cursor.close()
-    except Exception:
-        pass
-    try:
-        conn.close()
-    except Exception:
-        pass
 
     return f"Invoice generated as {unique_filename}"
 

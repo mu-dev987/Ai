@@ -4,3 +4,4 @@ __pycache__
 personal-logs.txt
 .venv/
 temp.py
+streamlit/
