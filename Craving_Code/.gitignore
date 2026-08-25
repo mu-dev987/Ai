@@ -2,3 +2,5 @@
 __pycache__
 .env
 personal-logs.txt
+.venv/
+temp.py
