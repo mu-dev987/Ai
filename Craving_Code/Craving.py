@@ -51,7 +51,7 @@ if st.button("ASK"):
                     st.error("AW SNAP! Our AI Tokens are Finished :(")
                 else:
                     print(str(e))
-                    st.error("We are encountering a technical issue, please try later")
+                    st.error(f"We are encountering a technical issue, please try later {e}")
  
 
         # INVOICE CHECKING & GENERATION
