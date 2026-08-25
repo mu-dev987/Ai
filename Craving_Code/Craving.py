@@ -46,7 +46,7 @@ if st.button("ASK"):
                 reply = result["messages"][-1].text
                 response_area.write(reply)
             except Exception as e:
-                if "429" in str(e):
+                if "429" in str(e) or "503" in str(e):
                     print(str(e))
                     st.error("AW SNAP! Our AI Tokens are Finished :(")
                 else:
@@ -87,4 +87,4 @@ if st.button("ASK"):
                         st.warning("Your order was saved, but the receipt file couldn't be found. Please note your bill number above.")
                 except Exception as e:
                     print(str(e))
-                    st.warning("Your order was saved, but there was an issue preparing your receipt for download. Please note your bill number above.")
+                    st.warning(f"Your order was saved, but there was an issue preparing your receipt for download. Please note your bill number above. {e}")
