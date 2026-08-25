@@ -1,1 +1,4 @@
 .streamlit/
+__pycache__
+.env
+personal-logs.txt
