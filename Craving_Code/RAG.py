@@ -14,7 +14,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 # AI SETUP
 
-os.environ["GEMINI_API_KEY"] = st.secrets["MY_API_KEY"]
+os.environ["GEMINI_API_KEY"] = st.secrets["BACKUP_API_KEY"]
 llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash", temperature=0.7)
 
 # DOCUMENT CLEANERS

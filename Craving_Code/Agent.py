@@ -46,14 +46,21 @@ class ThermalReceipt(FPDF):
 
 # AI SETUP
 
-os.environ["GEMINI_API_KEY"] = st.secrets["YOUR_API_KEY"]
+os.environ["GEMINI_API_KEY"] = st.secrets["NEW_API_KEY"]
 
 # MONGO DB
 
-client = MongoClient(
-    st.secrets["MONGO_URI"], maxIdleTimeMS=10000, waitQueueTimeoutMS=5000
-)
+def load_db():
+    try:
+        client = MongoClient(
+            st.secrets["MONGO_URI"], maxIdleTimeMS=10000, waitQueueTimeoutMS=5000
+        )
+        return client
+    except Exception as e:
+        print(str(e))
+        return 
 
+client = load_db()
 DB = client[st.secrets["MONGO_DB"]]
 collection = DB["Orders"]
 
